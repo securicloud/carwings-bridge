@@ -6,6 +6,20 @@ No extra server, HA access token, YAML integration configuration or custom front
 is required. Your HA instance must be reachable over public HTTPS (for example,
 through Securicloud). The configured script owns all application-specific logic.
 
+## v0.4.1
+
+- Compact channel creation and editing. Configure the icon and location separately.
+- Channel settings menu summarizes execution mode, radius restriction, cooldown,
+  and default/custom icon status.
+- Manage channel icon shows the current optimized PNG and size. Keep, replace
+  (with a preview before confirmation), or reset to default. Preview links are
+  image-only, short-lived (10 minutes), and do not contain the command token.
+- Location restriction first asks Disabled / Inside / Outside; the native HA map
+  appears only for the latter two. Map tiles remain the responsibility of HA.
+- Existing settings, custom icons, and effective webhook tokens are unchanged
+  by upgrade. Editing icon or location preserves the execution mode; changing
+  the location restriction takes effect immediately on save.
+
 ## v0.4.0
 
 - Script-only configuration; no separate entity or automation channels.
@@ -27,7 +41,7 @@ through Securicloud). The configured script owns all application-specific logic.
 
 In HACS, add `https://github.com/securicloud/carwings-bridge` as a custom repository
 of type Integration. Download the desired release and restart Home Assistant.
-For an upgrade from v0.3.0, update/redownload the integration; do not uninstall or
+For an upgrade from v0.3.0 or v0.4.0, update/redownload the integration; do not uninstall or
 remove your existing script entries. Refresh the browser after the restart if
 old translations or icons are displayed. OpenCARWINGS and the head unit may also
 cache favicons; refreshing the channel list or re-adding the favorite may be necessary.
@@ -42,19 +56,17 @@ The script channel form appears directly. Configure:
 | Channel name | 1–32 characters |
 | External HTTPS base URL | Public HA origin, no path or credentials |
 | Script | The individual HA script to invoke directly |
-| Location restriction | Disabled, Inside, Outside |
-| Reference location and radius | Native HA map, radius in meters; ignored if disabled |
 | Shared cooldown group | Same string for scripts controlling the same resource; blank = per script |
 | Cooldown seconds | 0–300; zero disables timed cooldown, not in-flight suppression |
-| Upload custom icon | Optional PNG/JPEG; omitted = default icon when creating |
 
 Copy the generated secret URL into OpenCARWINGS. Submit the URL screen to finish
 creating the channel. All new channels start in test mode, including read-only
-scripts. In Configure → Edit configuration / test mode, select both execution and
-risk-confirmation switches only after testing. Leave the upload field blank to
-keep the existing icon; use Restore generic default icon to remove it. Upload a
-new image to replace it. Saving edit without enabling both execution switches
-disarms the channel. Changing the public origin changes the full URL; the webhook
+scripts. In Configure → Edit script / execution / cooldown, select both execution and
+risk-confirmation switches only after testing. Saving edit without enabling both execution switches
+disarms the channel. Configure → Location restriction selects the mode, then the
+point/radius if enabled. Configure → Manage channel icon displays the installed icon,
+with options to keep, upload a replacement and confirm its preview, or reset.
+If the frontend does not render the inline preview, use Open image separately. Changing the public origin changes the full URL; the webhook
 path/token remains the same unless explicitly rotated. Rotate revokes the old
 URL and disarms execution.
 

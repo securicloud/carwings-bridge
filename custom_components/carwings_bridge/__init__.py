@@ -3,12 +3,14 @@ from homeassistant.components import webhook
 from homeassistant.helpers import config_validation as cv
 from .const import DOMAIN
 from .runtime import Channel
+from .preview import register_preview
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 async def async_setup(hass, config):
     hass.data.setdefault(DOMAIN, {"channels": {}, "last_commands": {}, "in_flight": set()})
+    register_preview(hass)
     return True
 
 

@@ -7,12 +7,13 @@
   "config_flow": true,
   "dependencies": [
     "webhook",
-    "file_upload"
+    "file_upload",
+    "http"
   ],
   "documentation": "https://github.com/securicloud/carwings-bridge",
   "integration_type": "service",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/securicloud/carwings-bridge/issues",
   "requirements": [],
-  "version": "0.4.0"
+  "version": "0.4.1"
 }

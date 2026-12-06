@@ -12,6 +12,8 @@ from homeassistant.helpers import selector
 from .const import DOMAIN
 from .icons import MAX_UPLOAD, optimize_icon
 from .location import MODES, validate_location
+from .preview import preview_details
+from .icons import icon_from_settings, DEFAULT_ICON
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -34,15 +36,10 @@ def schema(defaults, editing=False):
         fields[req("name")] = selector.TextSelector()
     fields[req("base_url")] = selector.TextSelector()
     fields[req("script_entity")] = selector.EntitySelector(selector.EntitySelectorConfig(domain="script"))
-    fields[req("location_mode", "disabled")] = selector.SelectSelector(
-        selector.SelectSelectorConfig(options=list(MODES), translation_key="location_mode"))
-    fields[req("location")] = selector.LocationSelector(selector.LocationSelectorConfig(radius=True))
     fields[vol.Optional("cooldown_group", default=defaults.get("cooldown_group", ""))] = selector.TextSelector()
     fields[req("cooldown_seconds", 30)] = selector.NumberSelector(selector.NumberSelectorConfig(
         min=0, max=300, step=1, mode=selector.NumberSelectorMode.BOX))
-    fields[vol.Optional("icon_file")] = selector.FileSelector(selector.FileSelectorConfig(accept=".png,.jpg,.jpeg"))
     if editing:
-        fields[vol.Required("reset_icon", default=False)] = selector.BooleanSelector()
         fields[vol.Required("live_enabled", default=False)] = selector.BooleanSelector()
         fields[vol.Required("confirm_live", default=False)] = selector.BooleanSelector()
     return vol.Schema(fields)
@@ -129,12 +126,13 @@ class CarwingsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_user(self, user_input=None):
         existing = self.hass.config_entries.async_entries(DOMAIN)
-        default_base = (existing[-1].options.get("base_url", existing[-1].data["base_url"])
+        default_base = (existing[-1].options.get("base_url", existing[-1].data.get("base_url"))
                         if existing else self.hass.config.external_url)
-        defaults = {"base_url": default_base or "", "location": default_location(self.hass)}
+        defaults = {"base_url": default_base or "", "location": default_location(self.hass),
+                    "location_mode": "disabled"}
         errors = {}
         if user_input is not None:
-            cfg, errors = await prepare(self.hass, user_input)
+            cfg, errors = await prepare(self.hass, {**defaults, **user_input})
             if not errors:
                 self._pending = {**cfg, "token": secrets.token_hex(32), "live_enabled": False}
                 return await self.async_step_url()
@@ -152,8 +150,26 @@ class ChannelOptions(config_entries.OptionsFlow):
     def current(self):
         return {**self.config_entry.data, **self.config_entry.options}
 
+    def save(self, changes):
+        # Options are replaced by HA, so always preserve the effective settings.
+        return self.async_create_entry(title="", data={**self.current(), **changes})
+
     async def async_step_init(self, user_input=None):
-        return self.async_show_menu(step_id="init", menu_options=["show_url", "edit", "rotate"])
+        current = self.current()
+        mode = ("Retired — assign a script" if current.get("kind") != "script" else
+                "Live" if current.get("live_enabled") else "Test")
+        location_mode = current.get("location_mode", "disabled")
+        try:
+            radius = validate_location(current.get("location"))["radius"]
+            location = (f"{location_mode.capitalize()} {radius:g} m"
+                        if location_mode != "disabled" else "Disabled")
+        except ValueError:
+            location = "Disabled" if location_mode == "disabled" else "Invalid reference location"
+        icon = "Custom" if current.get("icon_data") and icon_from_settings(current) is not DEFAULT_ICON else "Default"
+        # User-supplied group text is not needed in the Markdown summary.
+        return self.async_show_menu(step_id="init", menu_options=["edit", "location", "icon", "show_url", "rotate"],
+            description_placeholders={"mode": mode, "location": location, "icon": icon,
+                                      "cooldown": str(current.get("cooldown_seconds", 30))})
 
     async def async_step_show_url(self, user_input=None):
         if user_input is not None:
@@ -166,18 +182,92 @@ class ChannelOptions(config_entries.OptionsFlow):
         mode = ("RETIRED — choose a script" if current.get("kind") != "script" else
                 "LIVE" if current.get("live_enabled") else "TEST")
         current.setdefault("location", default_location(self.hass))
+        current.setdefault("location_mode", "disabled")
         errors = {}
         if user_input is not None:
-            cfg, errors = await prepare(self.hass, user_input, current)
+            values = {k: v for k, v in current.items() if k in ("base_url", "script_entity", "location", "location_mode", "cooldown_group", "cooldown_seconds")}
+            values.update(user_input)
+            cfg, errors = await prepare(self.hass, values, current)
             if not errors:
-                # Legacy entries can be reassigned, but never armed in the same edit.
                 if current.get("kind") != "script":
                     cfg["live_enabled"] = False
-                # Keep the effective token even if it was previously rotated in options.
-                return self.async_create_entry(title="", data={**cfg, "token": current["token"]})
+                return self.save(cfg)
             current.update(user_input)
         return self.async_show_form(step_id="edit", data_schema=schema(current, editing=True),
                                     errors=errors, description_placeholders={"mode": mode})
+
+    async def async_step_location(self, user_input=None):
+        current = self.current()
+        mode = current.get("location_mode", "disabled")
+        errors = {}
+        if user_input is not None:
+            mode = user_input.get("location_mode")
+            if mode == "disabled":
+                return self.save({"location_mode": "disabled"})
+            if mode in MODES:
+                self._location_mode = mode
+                return await self.async_step_location_point()
+            errors["location_mode"] = "invalid_location_mode"
+        return self.async_show_form(step_id="location", data_schema=vol.Schema({
+            vol.Required("location_mode", default=mode if mode in MODES else "disabled"):
+                selector.SelectSelector(selector.SelectSelectorConfig(options=list(MODES), translation_key="location_mode"))}), errors=errors)
+
+    async def async_step_location_point(self, user_input=None):
+        try:
+            point = validate_location(self.current().get("location"))
+        except ValueError:
+            point = default_location(self.hass)
+        errors = {}
+        if user_input is not None:
+            try:
+                point = validate_location(user_input.get("location"))
+            except ValueError:
+                errors["location"] = "invalid_location"
+            else:
+                return self.save({"location_mode": self._location_mode, "location": point})
+        return self.async_show_form(step_id="location_point", data_schema=vol.Schema({
+            vol.Required("location", default=point): selector.LocationSelector(selector.LocationSelectorConfig(radius=True))}), errors=errors)
+
+    async def async_step_icon(self, user_input=None):
+        errors = {}
+        if user_input is not None:
+            action = user_input.get("icon_action")
+            if action == "keep":
+                return self.async_abort(reason="icon_unchanged")
+            if action == "replace":
+                return await self.async_step_icon_upload()
+            if action == "reset":
+                return await self.async_step_icon_reset()
+            errors["icon_action"] = "invalid_icon_action"
+        return self.async_show_form(step_id="icon", data_schema=vol.Schema({
+            vol.Required("icon_action", default="keep"): selector.SelectSelector(selector.SelectSelectorConfig(
+                options=["keep", "replace", "reset"], translation_key="icon_action"))}), errors=errors,
+            description_placeholders=preview_details(self.hass, self.current()))
+
+    async def async_step_icon_upload(self, user_input=None):
+        errors = {}
+        if user_input is not None:
+            try:
+                self._pending_icon = await self.hass.async_add_executor_job(_read_icon, self.hass, user_input.get("icon_file"))
+            except Exception as exc:
+                _LOGGER.warning("Channel icon upload failed (%s)", type(exc).__name__)
+                errors["icon_file"] = "invalid_icon"
+            else:
+                return await self.async_step_icon_confirm()
+        return self.async_show_form(step_id="icon_upload", data_schema=vol.Schema({
+            vol.Required("icon_file"): selector.FileSelector(selector.FileSelectorConfig(accept=".png,.jpg,.jpeg"))}), errors=errors)
+
+    async def async_step_icon_confirm(self, user_input=None):
+        if user_input is not None:
+            return self.save({"icon_data": self._pending_icon})
+        return self.async_show_form(step_id="icon_confirm", data_schema=vol.Schema({}),
+            description_placeholders=preview_details(self.hass, {"icon_data": self._pending_icon}))
+
+    async def async_step_icon_reset(self, user_input=None):
+        if user_input is not None:
+            return self.save({"icon_data": ""})
+        return self.async_show_form(step_id="icon_reset", data_schema=vol.Schema({}),
+            description_placeholders=preview_details(self.hass, {}))
 
     async def async_step_rotate(self, user_input=None):
         if user_input is not None:

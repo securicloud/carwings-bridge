@@ -3,25 +3,19 @@
     "step": {
       "user": {
         "title": "Script channel",
-        "description": "New channels are created in test mode. Enable execution later in channel settings.",
+        "description": "Create a script channel in test mode. Location restrictions and custom icons can be set after creation in Channel settings.",
         "data": {
           "name": "Channel name",
           "base_url": "External HTTPS base URL",
           "script_entity": "Script",
-          "location_mode": "Location restriction",
-          "location": "Reference location and radius",
           "cooldown_group": "Shared cooldown group (optional)",
-          "cooldown_seconds": "Cooldown (seconds)",
-          "icon_file": "Upload custom icon (optional)"
+          "cooldown_seconds": "Cooldown (seconds)"
         },
         "data_description": {
           "base_url": "Public HTTPS origin of Home Assistant, without an API path.",
           "script_entity": "Select a script that returns an OpenCARWINGS slide dictionary.",
-          "location_mode": "Inside includes the radius boundary. If enabled, missing or invalid GPS prevents execution.",
-          "location": "Select the centre and radius in meters. Ignored when the restriction is disabled.",
           "cooldown_group": "Use the same group for related scripts. Blank means per script.",
-          "cooldown_seconds": "Minimum time after the last invocation in the group. Zero disables timed cooldown, not concurrency protection.",
-          "icon_file": "PNG or JPEG, up to 5 MB. Automatically resized to 30 × 30 pixels and at most 1,800 bytes. Leave empty to keep the current icon (default for new channels)."
+          "cooldown_seconds": "Minimum time after the last invocation in the group. Zero disables timed cooldown, not concurrency protection."
         }
       },
       "url": {
@@ -46,10 +40,13 @@
       "init": {
         "title": "Channel settings",
         "menu_options": {
+          "edit": "Edit script / execution / cooldown",
+          "location": "Location restriction",
+          "icon": "Manage channel icon",
           "show_url": "Show channel URL",
-          "edit": "Edit configuration / test mode",
           "rotate": "Replace secret URL"
-        }
+        },
+        "description": "**Execution:** {mode}  \n**Location restriction:** {location}  \n**Cooldown:** {cooldown} seconds  \n**Icon:** {icon}"
       },
       "show_url": {
         "title": "Channel URL",
@@ -61,24 +58,16 @@
         "data": {
           "base_url": "External HTTPS base URL",
           "script_entity": "Script",
-          "location_mode": "Location restriction",
-          "location": "Reference location and radius",
           "cooldown_group": "Shared cooldown group (optional)",
           "cooldown_seconds": "Cooldown (seconds)",
-          "icon_file": "Upload custom icon (optional)",
-          "reset_icon": "Restore generic default icon",
           "live_enabled": "Enable script execution",
           "confirm_live": "I accept the remote-control and automatic-retrieval risks"
         },
         "data_description": {
           "base_url": "Public HTTPS origin of Home Assistant, without an API path.",
           "script_entity": "Select a script that returns an OpenCARWINGS slide dictionary.",
-          "location_mode": "Inside includes the radius boundary. If enabled, missing or invalid GPS prevents execution.",
-          "location": "Select the centre and radius in meters. Ignored when the restriction is disabled.",
           "cooldown_group": "Use the same group for related scripts. Blank means per script.",
           "cooldown_seconds": "Minimum time after the last invocation in the group. Zero disables timed cooldown, not concurrency protection.",
-          "icon_file": "PNG or JPEG, up to 5 MB. Automatically resized to 30 × 30 pixels and at most 1,800 bytes. Leave empty to keep the current icon (default for new channels).",
-          "reset_icon": "Clear the custom icon. Do not upload a replacement at the same time.",
           "live_enabled": "Off means test only. Enable only after verifying retrieval behaviour.",
           "confirm_live": "A scheduled fetch or retry can run the script. GPS is not authenticated."
         }
@@ -90,6 +79,51 @@
       "rotated_url": {
         "title": "New channel URL",
         "description": "Copy this new secret URL and submit to activate it.\n\n`{url}`"
+      },
+      "location": {
+        "title": "Location restriction",
+        "description": "Select when the script may run. Saving changes immediately affects live channels. Missing or invalid GPS prevents execution when a restriction is enabled.",
+        "data": {
+          "location_mode": "Location restriction"
+        },
+        "data_description": {
+          "location_mode": "Inside includes the radius boundary."
+        }
+      },
+      "location_point": {
+        "title": "Reference location and radius",
+        "description": "Select the centre and radius. Saving applies the new restriction immediately.",
+        "data": {
+          "location": "Reference location and radius"
+        },
+        "data_description": {
+          "location": "Radius in meters."
+        }
+      },
+      "icon": {
+        "title": "Manage channel icon",
+        "description": "![Current channel icon]({preview_url})\n\n**{icon_status}** · 30 × 30 pixels · {icon_size} bytes.\n\n[Open image separately]({preview_url})\n\nChoose what to do with the current icon.",
+        "data": {
+          "icon_action": "Icon action"
+        }
+      },
+      "icon_upload": {
+        "title": "Upload replacement icon",
+        "description": "Upload a PNG or JPEG. The optimized image will be shown for confirmation before saving.",
+        "data": {
+          "icon_file": "Replacement image"
+        },
+        "data_description": {
+          "icon_file": "Up to 5 MB. Resized to 30 × 30 pixels and at most 1,800 bytes."
+        }
+      },
+      "icon_confirm": {
+        "title": "Confirm replacement icon",
+        "description": "![Replacement channel icon]({preview_url})\n\n**{icon_status}** · 30 × 30 pixels · {icon_size} bytes.\n\n[Open image separately]({preview_url})\n\nSubmit to install this image. Close the dialog to cancel."
+      },
+      "icon_reset": {
+        "title": "Restore default icon",
+        "description": "![Default channel icon]({preview_url})\n\n**{icon_status}** · 30 × 30 pixels · {icon_size} bytes.\n\n[Open image separately]({preview_url})\n\nSubmit to restore the default icon."
       }
     },
     "error": {
@@ -101,10 +135,12 @@
       "invalid_location_mode": "Select a location restriction mode.",
       "invalid_location": "Choose valid coordinates and a positive radius.",
       "invalid_icon": "Could not process the image. Upload a valid PNG or JPEG (max 5 MB).",
-      "icon_conflict": "Choose either a replacement image or the default icon, not both."
+      "icon_conflict": "Choose either a replacement image or the default icon, not both.",
+      "invalid_icon_action": "Choose a valid icon action."
     },
     "abort": {
-      "url_shown": "URL displayed. No settings changed."
+      "url_shown": "URL displayed. No settings changed.",
+      "icon_unchanged": "Current icon kept. No settings changed."
     }
   },
   "selector": {
@@ -113,6 +149,13 @@
         "disabled": "Disabled",
         "inside": "Inside configured radius",
         "outside": "Outside configured radius"
+      }
+    },
+    "icon_action": {
+      "options": {
+        "keep": "Keep current icon",
+        "replace": "Upload replacement",
+        "reset": "Restore default icon"
       }
     }
   }
