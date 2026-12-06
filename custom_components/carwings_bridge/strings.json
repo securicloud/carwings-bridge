@@ -1,0 +1,130 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add CARWINGS channel",
+        "description": "Create one independent channel for each command or status report.",
+        "menu_options": {
+          "status": "Read entity status",
+          "command": "Trigger automation (test mode)"
+        }
+      },
+      "status": {
+        "title": "Status channel",
+        "data": {
+          "name": "Channel name",
+          "base_url": "External HTTPS base URL",
+          "state_entity": "Status entity",
+          "label_on": "Label for on (optional)",
+          "label_off": "Label for off (optional)",
+          "icon": "Channel icon"
+        },
+        "data_description": {
+          "base_url": "Enter the public HTTPS origin of Home Assistant, with no API path.",
+          "state_entity": "Choose the HA entity whose current state will be returned.",
+          "label_on": "Leave blank to show the raw on state.",
+          "label_off": "Leave blank to show the raw off state."
+        }
+      },
+      "command": {
+        "title": "Command channel",
+        "description": "This channel is created in test mode. It cannot trigger the automation until explicitly enabled in its options.",
+        "data": {
+          "name": "Channel name",
+          "base_url": "External HTTPS base URL",
+          "state_entity": "Status entity",
+          "label_on": "Label for on (optional)",
+          "label_off": "Label for off (optional)",
+          "icon": "Channel icon",
+          "automation": "Automation to trigger",
+          "required_state": "Required raw state"
+        },
+        "data_description": {
+          "base_url": "Enter the public HTTPS origin of Home Assistant, with no API path.",
+          "state_entity": "Choose the HA entity whose current state will be returned.",
+          "label_on": "Leave blank to show the raw on state.",
+          "label_off": "Leave blank to show the raw off state.",
+          "required_state": "Use the raw HA state, e.g. off or on, not its translated label."
+        }
+      },
+      "url": {
+        "title": "Channel URL",
+        "description": "Copy this secret URL into OpenCARWINGS. It becomes active after you submit.\n\n`{url}`"
+      }
+    },
+    "error": {
+      "invalid_url": "Enter a valid public HTTPS origin, without a path, credentials or query.",
+      "invalid_name": "Enter 1\u201332 characters.",
+      "invalid_automation": "Select an automation.",
+      "invalid_state": "Enter a valid known raw state.",
+      "confirm_required": "Confirm the risks before enabling live commands."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Channel settings",
+        "menu_options": {
+          "show_url": "Show channel URL",
+          "edit": "Edit configuration / test mode",
+          "rotate": "Replace secret URL"
+        }
+      },
+      "show_url": {
+        "title": "Channel URL",
+        "description": "Copy this secret URL into OpenCARWINGS. Anyone with the URL can access the configured channel.\n\n`{url}`"
+      },
+      "edit": {
+        "title": "Edit channel",
+        "description": "Current mode: {mode}. Saving a command without both live switches enabled returns it to test mode.",
+        "data": {
+          "base_url": "External HTTPS base URL",
+          "state_entity": "Status entity",
+          "label_on": "Label for on (optional)",
+          "label_off": "Label for off (optional)",
+          "icon": "Channel icon",
+          "automation": "Automation to trigger",
+          "required_state": "Required raw state",
+          "live_enabled": "Enable live commands",
+          "confirm_live": "I accept the remote-control and automatic-retrieval risks"
+        },
+        "data_description": {
+          "base_url": "Enter the public HTTPS origin of Home Assistant, with no API path.",
+          "state_entity": "Choose the HA entity whose current state will be returned.",
+          "label_on": "Leave blank to show the raw on state.",
+          "label_off": "Leave blank to show the raw off state.",
+          "required_state": "Use the raw HA state, e.g. off or on, not its translated label.",
+          "live_enabled": "Off means test only. Never enable until retrieval behaviour and safety have been verified.",
+          "confirm_live": "OpenCARWINGS does not authenticate manual selection; a scheduled fetch or retry can trigger the command."
+        }
+      },
+      "rotate": {
+        "title": "Replace secret URL",
+        "description": "Continue to generate a new URL. The previous URL stops working when you save. Commands return to test mode."
+      },
+      "rotated_url": {
+        "title": "New channel URL",
+        "description": "Copy this new secret URL and submit to activate it.\n\n`{url}`"
+      }
+    },
+    "error": {
+      "invalid_url": "Enter a valid public HTTPS origin, without a path, credentials or query.",
+      "invalid_name": "Enter 1\u201332 characters.",
+      "invalid_automation": "Select an automation.",
+      "invalid_state": "Enter a valid known raw state.",
+      "confirm_required": "Confirm the risks before enabling live commands."
+    },
+    "abort": {
+      "url_shown": "URL displayed. No settings changed."
+    }
+  },
+  "selector": {
+    "icon": {
+      "options": {
+        "open": "Open",
+        "close": "Close",
+        "status": "Status"
+      }
+    }
+  }
+}
