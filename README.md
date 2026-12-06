@@ -1,39 +1,67 @@
-# CARWINGS Bridge for Home Assistant
+# CARWINGS Bridge
 
-Experimental v0.3.0 — expose HA entity states, automations and response-returning scripts as OpenCARWINGS custom data channels. No separate application server, HA API token, or YAML configuration for the bridge. Requires an externally reachable HTTPS Home Assistant origin.
+A Home Assistant custom integration that exposes a configured HA script as an
+[OpenCARWINGS custom data channel](https://opencarwings.viaaq.eu/static/docs/datachannels/custom-channel/).
+No extra server, HA access token, YAML integration configuration or custom frontend
+is required. Your HA instance must be reachable over public HTTPS (for example,
+through Securicloud). The configured script owns all application-specific logic.
 
-## What's new in 0.3.0
+## v0.4.0
 
-- Generic script channels: call the selected HA script directly and return its response as one or two OpenCARWINGS slides.
-- Existing status and automation channels continue to work. Existing entries retain their configuration and tokens; no config-entry migration is required.
-- Convert an existing status or automation channel to a script via Configure > Convert to script (keep URL). Conversion preserves its name and token, and always disarms execution. Keep the base URL unchanged to preserve the full URL. This is a one-way conversion in the UI.
-- Optional shared cooldown group for related script channels. Default cooldown 30 seconds; adjustable 0–300 seconds. Concurrent requests in the same group are suppressed while a script is awaiting its result.
-- Smaller 30 × 30 pixel favicons (all below 1,800 bytes). The vehicle or OpenCARWINGS may cache older icons; refresh/re-register the channel if necessary. Actual appearance needs a vehicle test.
-- No slide images are generated automatically. Text/TTS responses remain small for 2G. Scripts can optionally supply their own images.
+- Script-only configuration; no separate entity or automation channels.
+- Per-channel generic default icon or user-uploaded PNG/JPEG, automatically fitted
+  to a 30 × 30 pixel canvas and at most 1,800 bytes. Image processing runs off the
+  HA event loop. Upload limit: 5 MiB and 16 million source pixels.
+- Optional geofence: Disabled / Inside configured radius / Outside configured radius.
+- Native HA map and radius selector (meters), initially centered on HA Home with
+  a 200 m radius. Default mode is Disabled; the map is ignored in that mode.
+- Documented vehicle request fields exposed to the script as `carwings`.
+- Existing script channels retain their effective webhook tokens, names, scripts,
+  cooldown and execution settings. Until configured, their geofence is disabled
+  and their icon is generic. No slide images are generated automatically.
+- Legacy entity/automation entries return a retirement message and execute
+  nothing. Delete them or select a script in Edit configuration to reuse their URL.
+  Reassigning a retired entry always starts in test mode.
 
-## Install or update using HACS
+## Install / upgrade
 
-Repository: https://github.com/securicloud/carwings-bridge
+In HACS, add `https://github.com/securicloud/carwings-bridge` as a custom repository
+of type Integration. Download the desired release and restart Home Assistant.
+For an upgrade from v0.3.0, update/redownload the integration; do not uninstall or
+remove your existing script entries. Refresh the browser after the restart if
+old translations or icons are displayed. OpenCARWINGS and the head unit may also
+cache favicons; refreshing the channel list or re-adding the favorite may be necessary.
 
-For new installs: HACS > Custom repositories > add the repository with category Integration, then download CARWINGS Bridge. Restart Home Assistant. Navigate to Settings > Devices & services > Add integration > CARWINGS Bridge. Add an entry per channel.
+Go to **Settings → Devices & services → Integrations → CARWINGS Bridge → Add service**
+(or use Add integration for the first channel).
 
-For updates: download v0.3.0 in HACS after it has been published (or redownload the updated default branch), then restart HA. Back up HA first. Existing v0.2.0 entries remain active in their previous modes; if any were live, disarm them before testing. Do not delete or recreate entries simply to upgrade.
+The script channel form appears directly. Configure:
 
-To publish this source package, extract it and commit the files to the root of the repository, preserving directory structure. Create a release/tag `v0.3.0` if using GitHub releases. No real tokens, personal HA URLs or entity IDs belong in the repository. The archive is the source tree, not a HACS installable add-on. No license has been selected on your behalf.
+| Setting | Description |
+|---|---|
+| Channel name | 1–32 characters |
+| External HTTPS base URL | Public HA origin, no path or credentials |
+| Script | The individual HA script to invoke directly |
+| Location restriction | Disabled, Inside, Outside |
+| Reference location and radius | Native HA map, radius in meters; ignored if disabled |
+| Shared cooldown group | Same string for scripts controlling the same resource; blank = per script |
+| Cooldown seconds | 0–300; zero disables timed cooldown, not in-flight suppression |
+| Upload custom icon | Optional PNG/JPEG; omitted = default icon when creating |
 
-If upgrading from v0.1, remove the old `carwings_bridge:` YAML configuration; v0.1 tokens are not migrated.
+Copy the generated secret URL into OpenCARWINGS. Submit the URL screen to finish
+creating the channel. All new channels start in test mode, including read-only
+scripts. In Configure → Edit configuration / test mode, select both execution and
+risk-confirmation switches only after testing. Leave the upload field blank to
+keep the existing icon; use Restore generic default icon to remove it. Upload a
+new image to replace it. Saving edit without enabling both execution switches
+disarms the channel. Changing the public origin changes the full URL; the webhook
+path/token remains the same unless explicitly rotated. Rotate revokes the old
+URL and disarms execution.
 
-## Script channels
+## Script response contract
 
-1. Create a script in HA that returns a mapping through `stop` and `response_variable`.
-2. Test its response in Developer tools > Actions, by calling the individual `script.<name>` service directly. Do not run a physical action unless safe to do so.
-3. Add CARWINGS Bridge > Execute script (test mode), or select Convert to script on an existing channel. Enter name (for a new entry), external HTTPS HA origin, script, icon and optional cooldown settings.
-4. Copy the generated URL into OpenCARWINGS and finish the flow. For conversions, reuse the existing URL.
-5. In test mode, POST requests only increment a counter and return a test slide; the script is never invoked. Verify retrieval behavior before enabling any executable channel. Configure > Edit requires explicit live enablement and risk confirmation, even for read-only scripts.
-
-### Response contract
-
-Example read-only script (replace the sensor with your own):
+Return a single slide dictionary, or a dictionary containing `slides` with one or
+two slide dictionaries, using HA's `stop` / `response_variable` action. Example:
 
 ```yaml
 alias: Example status
@@ -41,37 +69,109 @@ mode: parallel
 sequence:
   - variables:
       result:
-        title1: Gate status
-        title2: "{{ states('binary_sensor.example_gate') }}"
-        tts: "Gate contact is {{ states('binary_sensor.example_gate') }}."
+        title1: Home
+        title2: Online
+        tts: Home Assistant is online.
   - stop: Return result
     response_variable: result
 ```
 
-A script can return a single dictionary with `title1` and `title2` (required nonempty strings). Optional keys are `title3`, `onscreen`, `tts`, `map_point`, `phone_number`, `img_base64`, `bell`, and `save`. The bridge defaults `bell` and `save` to false when omitted. It preserves script-provided speech verbatim (including TTS XML) and does not append a request counter to successful script responses.
+The bridge invokes the individual script service with `blocking=True` and
+`return_response=True`, not `script.turn_on`. The supported response fields are
+`title1`, `title2` (required), `title3`, `onscreen`, `tts`, `bell`, `save`,
+`map_point`, `phone_number`, and `img_base64`. `bell` and `save` default to false.
+Text and payload limits are checked, and malformed responses are not retried.
+A malformed response does not prove the script's actions did not run.
 
-For two slides, return a mapping with one key, `slides`, containing a list of one or two slide mappings. The bridge removes the envelope and returns the list as protocol JSON. Unknown fields, missing required titles, invalid types and over-limit content are rejected. Text limits: title1 32, title2 128, title3 64, onscreen 1024 characters, plus a bridge-specific 4096-character TTS cap. Images must be base64 with a JPEG or PNG signature, and the encoded field must be at most 15,480 characters (conservative interpretation of the protocol limit). The bridge does not decode or re-encode images beyond checking base64 and the file signature. Keep scripts quick and responses small. No caller-supplied parameters are passed to scripts.
+Two-slide example: `{"slides":[{"title1":"Home","title2":"Online"},
+{"title1":"Energy","title2":"2.8 kW"}]}`.
 
-The script is called using `hass.services.async_call('script', name, {}, blocking=True, return_response=True)`. Use an individual script, not `script.turn_on`. If the action fails or the script returns no usable mapping, the bridge reports an error and never retries the call itself. An invalid response does NOT mean the script's physical actions did not happen. There is no integration-imposed script timeout; use short scripts, avoid waiting for gate travel, and note HA/server/network timeouts can still occur.
+## Location restriction and vehicle variables
 
-## Legacy channels
+The reference location is a configurable point per channel. Haversine distance
+is calculated in meters. The boundary belongs to the inside area.
 
-Read entity status and Trigger automation are still supported. Select a status entity, optional on/off labels and, for automations, a required raw state. The original 30-second per-status-entity cooldown and `skip_condition: false` are retained. Status channels remain read-only without live confirmation. Configuration is one entry per channel. Configure > Show channel URL retrieves the secret URL; Replace secret URL revokes the old token and disarms executable channels when saved.
+| Vehicle location | Disabled | Inside | Outside |
+|---|---|---|---|
+| Distance ≤ radius | Allow | Allow | Reject |
+| Distance > radius | Allow | Reject | Allow |
+| Missing/invalid GPS | Allow | Reject | Reject |
 
-## Safety and testing
+When location restriction is enabled, allow location sharing for that custom
+channel in OpenCARWINGS. Invalid coordinates, non-finite values, missing pairs and
+out-of-range coordinates are treated as unavailable. Numeric coordinate strings
+are accepted and normalized. A GPS rejection does not execute the script or start
+its cooldown. Dry-run checks the location restriction too, but never invokes a
+script; a permitted dry-run reports the rounded distance when available.
 
-All new command/script entries are test-only. A GET can return the favicon (`?favicon=1`) but never runs an action. POST executes only the action configured in HA; request bodies and location are ignored. Request counters reset on reload/restart. Test repeat selection, playback, automatic retrieval, ignition cycles, reconnects, registration and retries using test mode and HA logs at INFO level. Do not enable physical movement if unsolicited retrieval cannot be ruled out to your satisfaction.
+Documented scalar request fields are exposed under `carwings`:
 
-**OpenCARWINGS does not supply a signed vehicle identity, invocation ID or manual-selection flag. Anyone with the secret URL, including the OpenCARWINGS server, can invoke a valid POST. Cooldown and state conditions cannot guarantee protection from automatic retrieval or replay.** HA also cautions against using webhooks for security-sensitive devices. Keep physical safety interlocks, obstruction detection, secure remote-closing procedures, and the existing HA controls. A single closed-position sensor only confirms the fully closed state, not a fully opened gate or direction of travel. The bridge does not verify physical movement.
+- `lat`, `lon`: normalized numeric coordinates, present only as a valid pair
+- `lang`, `tz`, `distance_unit`, `temp_unit`
+- `speed`, `direction`, `car_status`
 
-Related scripts should use the same cooldown group AND cooldown duration. Blank group defaults to the script entity ID. A group matching a legacy command's status entity shares its timestamp, but legacy commands are nonblocking and their in-flight execution is not tracked. Prefer migrating all related commands together. A read-only script can use a separate group and zero cooldown. In-flight protection applies only to requests handled by the bridge, not other HA callers. Cooldown is measured from script completion (including error); it is not persistent across HA restarts and is not a replay guarantee. Zero disables the timed cooldown, not in-flight protection. If a request is cancelled externally, the actual HA action may continue. Keep scripts safe independently of the bridge.
+Unknown fields and non-scalar values are ignored. There is no requirement to
+change existing scripts; they can ignore this variable. Scripts invoked manually
+outside the bridge should use a default for the variable if they need it:
 
-Use HTTPS, keep URLs secret like passwords, and trust the OpenCARWINGS and remote access infrastructure. HA/proxy access logs may contain tokens. Unregistered webhooks may return an empty HTTP 200 (HA behavior); check the JSON response rather than HTTP status alone.
+```yaml
+sequence:
+  - variables:
+      vehicle: "{{ carwings | default({}) }}"
+  - variables:
+      result:
+        title1: Vehicle
+        title2: "{{ vehicle.get('car_status', 'Unknown') }}"
+        tts: "Vehicle status: {{ vehicle.get('car_status', 'unknown') }}."
+  - stop: Return result
+    response_variable: result
+```
+
+GPS fields are caller-supplied, not independently verified or signed. No accuracy
+or fix timestamp is available in the documented protocol. Location restrictions
+are operational guardrails, **not an independent authentication factor**. Do not
+use GPS alone for physical access control. HA script traces may retain passed
+variables; the bridge itself does not log coordinates or full payloads.
+
+## Testing
+
+Use a test-mode channel. In Windows cmd, replace `YOUR_URL` with its secret URL:
+
+```bat
+curl -i -X POST -H "Content-Type: application/json" -d "{}" "YOUR_URL"
+curl -i -X POST -H "Content-Type: application/json" -d "{\"lat\":44.0,\"lon\":20.0}" "YOUR_URL"
+curl -o icon.png "YOUR_URL?favicon=1"
+```
+
+Coordinates above are examples, not your reference location. For an inside test,
+use the actual configured center; for outside, use a point beyond its radius.
+When GPS is enabled, the first request should report location unavailable. The
+second reports test mode or the location rejection depending on the configured
+reference point and mode. The GET request never invokes a script.
+
+## Security and limitations
+
+- Treat each webhook URL as a revocable bearer credential. OpenCARWINGS necessarily
+  knows it; protect it from logs, screenshots and sharing.
+- The protocol does not distinguish manual selection from automatic retrieval or
+  replay. Do not enable scripts that operate gates, doors or other hazardous
+  equipment until you understand the retrieval behavior and have independent
+  safety and access controls. An impulse-operated gate can stop or reverse on
+  repeated commands; geofencing and cooldown alone cannot prevent that.
+- Cooldown and in-flight protection are local to this running HA process. They
+  are not durable replay protection. Cooldown should match across shared-group
+  channels. Script errors and malformed responses are not retried by the bridge.
+- Only POST can invoke a script. The documented `?favicon=1` GET returns the icon.
+  Malformed JSON and bodies larger than 16 KiB are rejected; empty body is treated
+  as an empty object. Successful slide responses use no-store.
+- Keep the HA script's own interlocks and gate controller safety mechanisms.
+- No actual HA/LEAF hardware validation of this release is included. Tests use
+  HA doubles, plus actual PNG/JPEG decoding, encoding and numerical geofence checks.
 
 ## Development
 
-Run `python -m unittest discover -s tests -v` with aiohttp installed. The suite uses fake HA service/state objects, not a real HA instance. Config flow and upgrade behavior still need a live HA test. Minimum HA version in hacs.json remains the unverified 2025.12 target; v0.2.0 was user-tested on HA 2026.5.4. v0.3.0 has not yet been tested on that version or a vehicle.
+`python -m unittest discover -s tests -v` (requires aiohttp and Pillow; configuration
+logic tests use stubs for HA and voluptuous). HA itself supplies Pillow.
 
 Protocol: https://opencarwings.viaaq.eu/static/docs/datachannels/custom-channel/
-
-HA script responses: https://www.home-assistant.io/docs/script/
+HA selectors: https://www.home-assistant.io/docs/blueprint/selectors/

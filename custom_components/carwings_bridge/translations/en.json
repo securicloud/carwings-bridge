@@ -2,83 +2,43 @@
   "config": {
     "step": {
       "user": {
-        "title": "Add CARWINGS channel",
-        "description": "Create one independent channel for each script, command or status report.",
-        "menu_options": {
-          "status": "Read entity status",
-          "command": "Trigger automation (test mode)",
-          "script": "Execute script (test mode)"
-        }
-      },
-      "status": {
-        "title": "Status channel",
+        "title": "Script channel",
+        "description": "New channels are created in test mode. Enable execution later in channel settings.",
         "data": {
           "name": "Channel name",
           "base_url": "External HTTPS base URL",
-          "state_entity": "Status entity",
-          "label_on": "Label for on (optional)",
-          "label_off": "Label for off (optional)",
-          "icon": "Channel icon"
+          "script_entity": "Script",
+          "location_mode": "Location restriction",
+          "location": "Reference location and radius",
+          "cooldown_group": "Shared cooldown group (optional)",
+          "cooldown_seconds": "Cooldown (seconds)",
+          "icon_file": "Upload custom icon (optional)"
         },
         "data_description": {
-          "base_url": "Enter the public HTTPS origin of Home Assistant, with no API path.",
-          "state_entity": "Choose the HA entity whose current state will be returned.",
-          "label_on": "Leave blank to show the raw on state.",
-          "label_off": "Leave blank to show the raw off state."
-        }
-      },
-      "command": {
-        "title": "Command channel",
-        "description": "This channel is created in test mode. It cannot trigger the automation until explicitly enabled in its options.",
-        "data": {
-          "name": "Channel name",
-          "base_url": "External HTTPS base URL",
-          "state_entity": "Status entity",
-          "label_on": "Label for on (optional)",
-          "label_off": "Label for off (optional)",
-          "icon": "Channel icon",
-          "automation": "Automation to trigger",
-          "required_state": "Required raw state"
-        },
-        "data_description": {
-          "base_url": "Enter the public HTTPS origin of Home Assistant, with no API path.",
-          "state_entity": "Choose the HA entity whose current state will be returned.",
-          "label_on": "Leave blank to show the raw on state.",
-          "label_off": "Leave blank to show the raw off state.",
-          "required_state": "Use the raw HA state, e.g. off or on, not its translated label."
+          "base_url": "Public HTTPS origin of Home Assistant, without an API path.",
+          "script_entity": "Select a script that returns an OpenCARWINGS slide dictionary.",
+          "location_mode": "Inside includes the radius boundary. If enabled, missing or invalid GPS prevents execution.",
+          "location": "Select the centre and radius in meters. Ignored when the restriction is disabled.",
+          "cooldown_group": "Use the same group for related scripts. Blank means per script.",
+          "cooldown_seconds": "Minimum time after the last invocation in the group. Zero disables timed cooldown, not concurrency protection.",
+          "icon_file": "PNG or JPEG, up to 5 MB. Automatically resized to 30 × 30 pixels and at most 1,800 bytes. Leave empty to keep the current icon (default for new channels)."
         }
       },
       "url": {
         "title": "Channel URL",
         "description": "Copy this secret URL into OpenCARWINGS. It becomes active after you submit.\n\n`{url}`"
-      },
-      "script": {
-        "title": "Script channel",
-        "description": "Created in test mode: no script runs until explicitly enabled in Configure > Edit. This applies to read-only scripts too.",
-        "data": {
-          "name": "Channel name",
-          "base_url": "External HTTPS base URL",
-          "script_entity": "Script",
-          "cooldown_group": "Shared cooldown group (optional)",
-          "cooldown_seconds": "Cooldown (seconds)",
-          "icon": "Channel icon"
-        },
-        "data_description": {
-          "base_url": "Enter the public HTTPS origin of Home Assistant, with no API path.",
-          "script_entity": "Select a script that returns an OpenCARWINGS slide dictionary.",
-          "cooldown_group": "Use the same group for related command scripts. Blank means per script.",
-          "cooldown_seconds": "Minimum time after a previous invocation in the group; zero disables cooldown, not concurrency protection."
-        }
       }
     },
     "error": {
       "invalid_url": "Enter a valid public HTTPS origin, without a path, credentials or query.",
       "invalid_name": "Enter 1–32 characters.",
-      "invalid_automation": "Select an automation.",
-      "invalid_state": "Enter a valid known raw state.",
-      "confirm_required": "Confirm the risks before enabling live commands.",
-      "invalid_script": "Select an individual HA script.",
-      "invalid_cooldown": "Enter a whole number from 0 to 300."
+      "invalid_script": "Select an existing individual HA script.",
+      "invalid_cooldown": "Enter a whole number from 0 to 300.",
+      "confirm_required": "Confirm the risks before enabling script execution.",
+      "invalid_location_mode": "Select a location restriction mode.",
+      "invalid_location": "Choose valid coordinates and a positive radius.",
+      "invalid_icon": "Could not process the image. Upload a valid PNG or JPEG (max 5 MB).",
+      "icon_conflict": "Choose either a replacement image or the default icon, not both."
     }
   },
   "options": {
@@ -88,8 +48,7 @@
         "menu_options": {
           "show_url": "Show channel URL",
           "edit": "Edit configuration / test mode",
-          "rotate": "Replace secret URL",
-          "convert": "Convert to script (keep URL)"
+          "rotate": "Replace secret URL"
         }
       },
       "show_url": {
@@ -97,33 +56,31 @@
         "description": "Copy this secret URL into OpenCARWINGS. Anyone with the URL can access the configured channel.\n\n`{url}`"
       },
       "edit": {
-        "title": "Edit channel",
-        "description": "Current mode: {mode}. Saving an executable channel without both live switches enabled returns it to test mode.",
+        "title": "Edit script channel",
+        "description": "Current mode: {mode}. Both live switches are needed to enable execution; retired channels must first be saved with a script in test mode.",
         "data": {
           "base_url": "External HTTPS base URL",
-          "state_entity": "Status entity",
-          "label_on": "Label for on (optional)",
-          "label_off": "Label for off (optional)",
-          "icon": "Channel icon",
-          "automation": "Automation to trigger",
-          "required_state": "Required raw state",
-          "live_enabled": "Enable live commands",
-          "confirm_live": "I accept the remote-control and automatic-retrieval risks",
           "script_entity": "Script",
+          "location_mode": "Location restriction",
+          "location": "Reference location and radius",
           "cooldown_group": "Shared cooldown group (optional)",
-          "cooldown_seconds": "Cooldown (seconds)"
+          "cooldown_seconds": "Cooldown (seconds)",
+          "icon_file": "Upload custom icon (optional)",
+          "reset_icon": "Restore generic default icon",
+          "live_enabled": "Enable script execution",
+          "confirm_live": "I accept the remote-control and automatic-retrieval risks"
         },
         "data_description": {
-          "base_url": "Enter the public HTTPS origin of Home Assistant, with no API path.",
-          "state_entity": "Choose the HA entity whose current state will be returned.",
-          "label_on": "Leave blank to show the raw on state.",
-          "label_off": "Leave blank to show the raw off state.",
-          "required_state": "Use the raw HA state, e.g. off or on, not its translated label.",
-          "live_enabled": "Off means test only. Never enable until retrieval behaviour and safety have been verified.",
-          "confirm_live": "OpenCARWINGS does not authenticate manual selection; a scheduled fetch or retry can trigger the command.",
+          "base_url": "Public HTTPS origin of Home Assistant, without an API path.",
           "script_entity": "Select a script that returns an OpenCARWINGS slide dictionary.",
-          "cooldown_group": "Use the same group for related command scripts. Blank means per script.",
-          "cooldown_seconds": "Minimum time after a previous invocation in the group; zero disables cooldown, not concurrency protection."
+          "location_mode": "Inside includes the radius boundary. If enabled, missing or invalid GPS prevents execution.",
+          "location": "Select the centre and radius in meters. Ignored when the restriction is disabled.",
+          "cooldown_group": "Use the same group for related scripts. Blank means per script.",
+          "cooldown_seconds": "Minimum time after the last invocation in the group. Zero disables timed cooldown, not concurrency protection.",
+          "icon_file": "PNG or JPEG, up to 5 MB. Automatically resized to 30 × 30 pixels and at most 1,800 bytes. Leave empty to keep the current icon (default for new channels).",
+          "reset_icon": "Clear the custom icon. Do not upload a replacement at the same time.",
+          "live_enabled": "Off means test only. Enable only after verifying retrieval behaviour.",
+          "confirm_live": "A scheduled fetch or retry can run the script. GPS is not authenticated."
         }
       },
       "rotate": {
@@ -133,44 +90,29 @@
       "rotated_url": {
         "title": "New channel URL",
         "description": "Copy this new secret URL and submit to activate it.\n\n`{url}`"
-      },
-      "convert": {
-        "title": "Convert to script",
-        "description": "Keep this channel name and URL, change the backend to a script, and return to test mode.",
-        "data": {
-          "base_url": "External HTTPS base URL",
-          "script_entity": "Script",
-          "cooldown_group": "Shared cooldown group (optional)",
-          "cooldown_seconds": "Cooldown (seconds)",
-          "icon": "Channel icon"
-        },
-        "data_description": {
-          "base_url": "Enter the public HTTPS origin of Home Assistant, with no API path.",
-          "script_entity": "Select a script that returns an OpenCARWINGS slide dictionary.",
-          "cooldown_group": "Use the same group for related command scripts. Blank means per script.",
-          "cooldown_seconds": "Minimum time after a previous invocation in the group; zero disables cooldown, not concurrency protection."
-        }
       }
     },
     "error": {
       "invalid_url": "Enter a valid public HTTPS origin, without a path, credentials or query.",
       "invalid_name": "Enter 1–32 characters.",
-      "invalid_automation": "Select an automation.",
-      "invalid_state": "Enter a valid known raw state.",
-      "confirm_required": "Confirm the risks before enabling live commands.",
-      "invalid_script": "Select an individual HA script.",
-      "invalid_cooldown": "Enter a whole number from 0 to 300."
+      "invalid_script": "Select an existing individual HA script.",
+      "invalid_cooldown": "Enter a whole number from 0 to 300.",
+      "confirm_required": "Confirm the risks before enabling script execution.",
+      "invalid_location_mode": "Select a location restriction mode.",
+      "invalid_location": "Choose valid coordinates and a positive radius.",
+      "invalid_icon": "Could not process the image. Upload a valid PNG or JPEG (max 5 MB).",
+      "icon_conflict": "Choose either a replacement image or the default icon, not both."
     },
     "abort": {
       "url_shown": "URL displayed. No settings changed."
     }
   },
   "selector": {
-    "icon": {
+    "location_mode": {
       "options": {
-        "open": "Open",
-        "close": "Close",
-        "status": "Status"
+        "disabled": "Disabled",
+        "inside": "Inside configured radius",
+        "outside": "Outside configured radius"
       }
     }
   }

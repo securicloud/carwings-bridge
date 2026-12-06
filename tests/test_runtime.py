@@ -19,40 +19,12 @@ class States:
         return types.SimpleNamespace(state=self.values[entity]) if entity in self.values else None
     def is_state(self, entity, state): return self.values.get(entity) == state
 
-class Tests(unittest.IsolatedAsyncioTestCase):
-    def setUp(self):
-        self.hass = types.SimpleNamespace(states=States(), services=types.SimpleNamespace(async_call=AsyncMock()))
-        self.config = {'kind':'command','name':'Open gate','state_entity':'binary_sensor.gate','automation':'automation.open','required_state':'off','label_off':'Closed','label_on':'Opened','icon':'open'}
-        self.last = {}
-    def channel(self, **overrides): return runtime.Channel(self.hass, {**self.config, **overrides}, self.last)
-    async def request(self, channel, method='POST', **query):
-        return await channel.handle(self.hass, 'secret', types.SimpleNamespace(method=method, query=query))
-    async def msg(self, channel): return json.loads((await self.request(channel)).body)[0]
-    async def test_status(self):
-        self.assertEqual((await self.msg(self.channel(kind='status')))['title2'], 'Closed')
-        self.hass.states.values['binary_sensor.gate']='on'
-        self.assertEqual((await self.msg(self.channel(kind='status')))['title2'], 'Opened')
-        self.hass.services.async_call.assert_not_called()
-    async def test_dry_run(self):
-        ch=self.channel(); self.assertIn('request 1',(await self.msg(ch))['title2']); self.assertIn('request 2',(await self.msg(ch))['title2']); self.hass.services.async_call.assert_not_called()
-    async def test_get_safe(self):
-        ch=self.channel(live_enabled=True); res=await self.request(ch,'GET',favicon='1'); self.assertEqual(res.content_type,'image/png'); self.assertLess(len(res.body),1800); self.assertEqual((await self.request(ch,'GET')).status,405); self.assertEqual(ch.count,0); self.hass.services.async_call.assert_not_called()
-    async def test_live_and_cooldown(self):
-        ch=self.channel(live_enabled=True); self.assertEqual((await self.msg(ch))['title2'],'Command requested'); self.hass.services.async_call.assert_awaited_once_with('automation','trigger',{'entity_id':'automation.open','skip_condition':False},blocking=False)
-        self.hass.states.values['binary_sensor.gate']='on'
-        other=self.channel(name='Close gate',automation='automation.close',required_state='on',live_enabled=True)
-        self.assertIn('cooldown',(await self.msg(other))['title2']); self.assertEqual(self.hass.services.async_call.await_count,1)
-    async def test_wrong_unknown_missing(self):
-        ch=self.channel(live_enabled=True)
-        for value in ('on','unknown','unavailable'):
-            self.hass.states.values['binary_sensor.gate']=value; self.assertNotEqual((await self.msg(ch))['title2'],'Command requested')
-        del self.hass.states.values['binary_sensor.gate']; self.assertIn('unknown',(await self.msg(ch))['title2']); self.hass.services.async_call.assert_not_called()
-    async def test_disabled_automation(self):
-        self.hass.states.values['automation.open']='off'; self.assertIn('disabled',(await self.msg(self.channel(live_enabled=True)))['title2']); self.hass.services.async_call.assert_not_called()
-    async def test_unload(self):
-        ch=self.channel(live_enabled=True); ch.active=False; self.assertEqual((await self.request(ch)).status,404); self.hass.services.async_call.assert_not_called()
-    async def test_service_failure(self):
-        self.hass.services.async_call.side_effect=RuntimeError('test'); self.assertEqual((await self.msg(self.channel(live_enabled=True)))['title2'],'Command failed')
+class Content:
+    def __init__(self, body): self.body = body
+    async def iter_chunked(self, size):
+        for i in range(0, len(self.body), size):
+            yield self.body[i:i+size]
+
 
 class ScriptTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
@@ -66,14 +38,14 @@ class ScriptTests(unittest.IsolatedAsyncioTestCase):
         self.hass.services.async_call.return_value = self.result
     def channel(self, **overrides):
         return runtime.Channel(self.hass,{**self.config,**overrides},self.last,self.running)
-    async def request(self,ch,method='POST',**query):
-        return await ch.handle(self.hass,'secret',types.SimpleNamespace(method=method,query=query))
+    async def request(self,ch,method='POST',body=b'{}',**query):
+        return await ch.handle(self.hass,'secret',types.SimpleNamespace(method=method,query=query,content=Content(body)))
     async def msg(self,ch): return json.loads((await self.request(ch)).body)[0]
     async def test_direct_response(self):
         result = await self.msg(self.channel())
         self.assertEqual(result,{**self.result,'bell':False,'save':False})
         self.assertNotIn('bell',self.result)
-        self.hass.services.async_call.assert_awaited_once_with('script','open',{},blocking=True,return_response=True)
+        self.hass.services.async_call.assert_awaited_once_with('script','open',{'carwings':{}},blocking=True,return_response=True)
     async def test_dry_and_get(self):
         ch=self.channel(live_enabled=False)
         self.assertIn('Test only',(await self.msg(ch))['title2'])
@@ -124,6 +96,61 @@ class ScriptTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(result=result), self.assertRaises(ValueError): runtime.script_slides(result)
     def test_icon_size(self):
         import struct
-        for icon in runtime.ICONS.values():
+        from bridge_test.icons import DEFAULT_ICON
+        for icon in (DEFAULT_ICON,):
             self.assertEqual(struct.unpack('>II',icon[16:24]),(30,30))
             self.assertLessEqual(len(icon),1800)
+
+    async def test_retired_channels(self):
+        for kind in ('status','command'):
+            self.assertEqual((await self.msg(self.channel(kind=kind)))['title2'],'Channel retired')
+        self.hass.services.async_call.assert_not_called()
+    async def test_inactive(self):
+        ch=self.channel(); ch.active=False
+        self.assertEqual((await self.request(ch)).status,404)
+        self.hass.services.async_call.assert_not_called()
+    async def test_vehicle_variables(self):
+        payload={'lat':44.0,'lon':'20.0','speed':'err','car_status':'stop','lang':'en','untrusted':{'script':'other'}}
+        await self.request(self.channel(),body=json.dumps(payload).encode())
+        self.hass.services.async_call.assert_awaited_once_with('script','open',{'carwings':{'lat':44.0,'lon':20.0,'speed':'err','car_status':'stop','lang':'en'}},blocking=True,return_response=True)
+    async def test_invalid_requests(self):
+        for body in (b'[]',b'no',b'{' + b' '*16384 + b'}',b'\xff'):
+            self.assertEqual(json.loads((await self.request(self.channel(),body=body)).body)[0]['title2'],'Invalid CARWINGS request')
+        self.hass.services.async_call.assert_not_called()
+    async def test_location_matrix(self):
+        ref={'latitude':44,'longitude':20,'radius':200}
+        for mode in ('inside','outside','disabled'):
+            for point,expected in (({'lat':44,'lon':20},mode!='outside'),({'lat':44.01,'lon':20},mode!='inside'),({},mode=='disabled'),({'lat':True,'lon':20},mode=='disabled'),({'lat':'nan','lon':20},mode=='disabled'),({'lat':91,'lon':20},mode=='disabled')):
+                with self.subTest(mode=mode, point=point):
+                    self.hass.services.async_call.reset_mock(); self.last.clear()
+                    ch=self.channel(location_mode=mode,location=ref)
+                    await self.request(ch,body=json.dumps(point).encode())
+                    self.assertEqual(self.hass.services.async_call.await_count,int(expected))
+    async def test_test_mode_location(self):
+        ch=self.channel(live_enabled=False,location_mode='inside',location={'latitude':44,'longitude':20,'radius':200})
+        self.assertEqual((await self.msg(ch))['title2'],'Vehicle location unavailable')
+        res=await self.request(ch,body=b'{"lat":44,"lon":20}')
+        self.assertIn('Location permitted',json.loads(res.body)[0]['title3'])
+        self.hass.services.async_call.assert_not_called()
+    def test_boundary_and_antimeridian(self):
+        from bridge_test.location import check_location,distance_m
+        d=distance_m(0,179.999,0,-179.999)
+        self.assertAlmostEqual(d,222.39,places=1)
+        cfg={'location_mode':'inside','location':{'latitude':0,'longitude':179.999,'radius':d}}
+        self.assertIsNone(check_location(cfg,{'lat':0,'lon':-179.999})[0])
+        cfg['location_mode']='outside'
+        self.assertIsNotNone(check_location(cfg,{'lat':0,'lon':-179.999})[0])
+        cfg['location']['radius']=0
+        self.assertEqual(check_location(cfg,{'lat':0,'lon':0})[0],'Invalid reference location')
+    def test_icon_upload(self):
+        import io,base64
+        from PIL import Image
+        from bridge_test.icons import optimize_icon,icon_from_settings,DEFAULT_ICON
+        for fmt in ('PNG','JPEG'):
+            out=io.BytesIO(); Image.effect_noise((500,200),100).convert('RGB').save(out,format=fmt)
+            b=optimize_icon(out.getvalue()); self.assertLessEqual(len(b),1800)
+            self.assertEqual(Image.open(io.BytesIO(b)).size,(30,30))
+            self.assertEqual(icon_from_settings({'icon_data':base64.b64encode(b).decode()}),b)
+        self.assertEqual(icon_from_settings({'icon':'open'}),DEFAULT_ICON)
+        for bad in (b'',b'not an image',b'0'*(5*1024*1024+1)):
+            with self.assertRaises((ValueError,OSError)): optimize_icon(bad)

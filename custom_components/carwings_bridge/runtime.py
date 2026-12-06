@@ -5,11 +5,13 @@ import base64
 import binascii
 import math
 import re
+import json
 import logging
 import time
 from aiohttp import web
 from .const import COOLDOWN_SECONDS, UNKNOWN_STATES
-from .icons import ICONS
+from .icons import icon_from_settings
+from .location import check_location, request_variables
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -104,69 +106,50 @@ class Channel:
         cfg = self.settings
         if request.method == "GET":
             if request.query.get("favicon") == "1":
-                return web.Response(body=ICONS[cfg.get("icon", "status")],
+                return web.Response(body=icon_from_settings(cfg),
                                     content_type="image/png",
                                     headers={"Cache-Control": "no-store"})
             return web.Response(status=405)
         if request.method != "POST":
             return web.Response(status=405)
-        # The incoming payload never controls which entity or action is used.
+        # Legacy channels cannot execute after upgrading. Edit to assign a script.
         self.count += 1
         name = cfg["name"]
-        if cfg["kind"] == "script":
-            return await self._handle_script(hass)
-        entity = cfg["state_entity"]
-        state = hass.states.get(entity)
-        raw = state.state if state else "unknown"
-        label = "Unknown" if raw in UNKNOWN_STATES else (
-            cfg.get(f"label_{raw}") or raw
-        ) if raw in ("on", "off") else raw
-        detail = f"Status: {label}"
-        live = cfg.get("live_enabled", False)
-        _LOGGER.info("Channel %s request #%d: state=%s live=%s", name, self.count, raw, live)
-        if cfg["kind"] == "status":
-            return slide(name, label, f"Request {self.count}")
-        if not live:
-            return slide(name, f"Test only, request {self.count}", detail)
-        if raw in UNKNOWN_STATES:
-            return slide(name, "Command rejected: unknown state", detail)
-        if raw != cfg["required_state"]:
-            return slide(name, "Command not permitted in current state", detail)
-        automation = cfg["automation"]
-        if not automation.startswith("automation.") or not hass.states.is_state(automation, "on"):
-            return slide(name, "Automation unavailable or disabled", detail)
-        now = time.monotonic()
-        previous = self.last_commands.get(entity)
-        if entity in self.in_flight:
-            return slide(name, "Command suppressed: script running", detail)
-        if previous is not None and now - previous < COOLDOWN_SECONDS:
-            return slide(name, "Command suppressed: cooldown", detail)
-        # Reserve before awaiting: both open and close share the same cooldown.
-        self.last_commands[entity] = now
+        if cfg.get("kind") != "script":
+            return slide(name, "Channel retired", "Configure a script in Home Assistant")
         try:
-            await hass.services.async_call("automation", "trigger", {
-                "entity_id": automation, "skip_condition": False,
-            }, blocking=False)
-        except Exception as exc:
-            _LOGGER.warning("Channel %s service call failed (%s)", name, type(exc).__name__)
-            return slide(name, "Command failed", detail)
-        return slide(name, "Command requested", detail)
+            # Bound reads even for chunked requests. Empty body is accepted for curl.
+            body = bytearray()
+            async for chunk in request.content.iter_chunked(4096):
+                body.extend(chunk)
+                if len(body) > 16384:
+                    raise ValueError("Payload too large")
+            payload = json.loads(body) if body else {}
+            if not isinstance(payload, dict):
+                raise ValueError("Expected object")
+        except (ValueError, UnicodeError, RecursionError):
+            return slide(name, "Invalid CARWINGS request", "Script not executed")
+        vehicle = request_variables(payload)
+        return await self._handle_script(hass, vehicle)
 
-
-    async def _handle_script(self, hass):
+    async def _handle_script(self, hass, vehicle):
         cfg = self.settings
         name = cfg["name"]
         live = cfg.get("live_enabled", False)
         _LOGGER.info("Channel %s request #%d: script live=%s", name, self.count, live)
+        rejection, distance = check_location(cfg, vehicle)
+        if rejection:
+            return slide(name, rejection, "Script not executed")
         if not live:
-            return slide(name, f"Test only, request {self.count}", "Script not executed")
+            detail = "Script not executed" if distance is None else f"Location permitted; distance {distance:.0f} m"
+            return slide(name, f"Test only, request {self.count}", detail)
         entity = cfg.get("script_entity", "")
         domain, _, service = entity.partition(".")
         state = hass.states.get(entity)
-        if (domain != "script" or not service or service == "turn_on" or state is None
+        if (domain != "script" or not service or service in ("turn_on", "turn_off", "toggle", "reload") or state is None
                 or state.state in UNKNOWN_STATES or not hass.services.has_service(domain, service)):
             return slide(name, "Script unavailable", "Not executed")
-        # Group can match a legacy command's state entity for shared cooldown.
+        # Related channels can share a cooldown group.
         key = cfg.get("cooldown_group") or entity
         now = time.monotonic()
         cooldown = cfg.get("cooldown_seconds", COOLDOWN_SECONDS)
@@ -175,12 +158,14 @@ class Channel:
         previous = self.last_commands.get(key)
         if previous is not None and now - previous < cooldown:
             return slide(name, "Script suppressed: cooldown", "Not executed")
+        if not self.active:
+            return slide(name, "Channel disabled", "Not executed")
         self.in_flight.add(key)
         self.last_commands[key] = now
         try:
             # Direct script call, not script.turn_on: wait for its actual response.
             result = await hass.services.async_call(
-                domain, service, {}, blocking=True, return_response=True)
+                domain, service, {"carwings": vehicle}, blocking=True, return_response=True)
             try:
                 slides = script_slides(result)
             except ValueError:
