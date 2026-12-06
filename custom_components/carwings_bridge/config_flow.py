@@ -12,7 +12,7 @@ def channel_url(cfg):
     return f"{cfg['base_url']}/api/webhook/{cfg['token']}"
 
 
-def schema(kind, defaults, editing=False):
+def schema(kind, defaults, editing=False, converting=False):
     def req(key, default=None):
         value = defaults.get(key, default)
         return vol.Required(key, default=value) if value is not None else vol.Required(key)
@@ -24,19 +24,27 @@ def schema(kind, defaults, editing=False):
     if not editing:
         fields[req("name")] = selector.TextSelector()
     fields[req("base_url")] = selector.TextSelector()
-    fields[req("state_entity")] = selector.EntitySelector()
-    fields[opt("label_on")] = selector.TextSelector()
-    fields[opt("label_off")] = selector.TextSelector()
+    if kind == "script":
+        fields[req("script_entity")] = selector.EntitySelector(
+            selector.EntitySelectorConfig(domain="script"))
+        fields[opt("cooldown_group")] = selector.TextSelector()
+        fields[req("cooldown_seconds", 30)] = selector.NumberSelector(
+            selector.NumberSelectorConfig(min=0, max=300, step=1,
+                                          mode=selector.NumberSelectorMode.BOX))
+    else:
+        fields[req("state_entity")] = selector.EntitySelector()
+        fields[opt("label_on")] = selector.TextSelector()
+        fields[opt("label_off")] = selector.TextSelector()
     fields[req("icon", "status")] = selector.SelectSelector(
         selector.SelectSelectorConfig(options=["open", "close", "status"], translation_key="icon"))
     if kind == "command":
         fields[req("automation")] = selector.EntitySelector(
             selector.EntitySelectorConfig(domain="automation"))
         fields[req("required_state", "off")] = selector.TextSelector()
-        if editing:
-            # Editing a command disarms it unless the user explicitly opts in again.
-            fields[vol.Required("live_enabled", default=False)] = selector.BooleanSelector()
-            fields[vol.Required("confirm_live", default=False)] = selector.BooleanSelector()
+    if editing and not converting and kind in ("command", "script"):
+        # Editing an executable channel disarms it unless explicitly re-enabled.
+        fields[vol.Required("live_enabled", default=False)] = selector.BooleanSelector()
+        fields[vol.Required("confirm_live", default=False)] = selector.BooleanSelector()
     return vol.Schema(fields)
 
 
@@ -66,8 +74,18 @@ def validate(values, kind):
         cfg["required_state"] = cfg["required_state"].strip()
         if not cfg["required_state"] or cfg["required_state"] in UNKNOWN_STATES:
             errors["required_state"] = "invalid_state"
-        if cfg.get("live_enabled", False) and not cfg.get("confirm_live", False):
-            errors["confirm_live"] = "confirm_required"
+    if kind == "script":
+        entity = cfg.get("script_entity", "")
+        if not entity.startswith("script.") or entity == "script.turn_on" or not entity[7:]:
+            errors["script_entity"] = "invalid_script"
+        cfg["cooldown_group"] = cfg.get("cooldown_group", "").strip()[:128]
+        seconds = cfg.get("cooldown_seconds", 30)
+        if type(seconds) not in (int, float) or not 0 <= seconds <= 300 or int(seconds) != seconds:
+            errors["cooldown_seconds"] = "invalid_cooldown"
+        else:
+            cfg["cooldown_seconds"] = int(seconds)
+    if kind in ("command", "script") and cfg.get("live_enabled", False) and not cfg.get("confirm_live", False):
+        errors["confirm_live"] = "confirm_required"
     cfg.pop("confirm_live", None)
     return cfg, errors
 
@@ -81,13 +99,16 @@ class CarwingsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return ChannelOptions()
 
     async def async_step_user(self, user_input=None):
-        return self.async_show_menu(step_id="user", menu_options=["status", "command"])
+        return self.async_show_menu(step_id="user", menu_options=["status", "command", "script"])
 
     async def async_step_status(self, user_input=None):
         return await self._channel("status", user_input)
 
     async def async_step_command(self, user_input=None):
         return await self._channel("command", user_input)
+
+    async def async_step_script(self, user_input=None):
+        return await self._channel("script", user_input)
 
     async def _channel(self, kind, user_input):
         existing = self.hass.config_entries.async_entries(DOMAIN)
@@ -116,7 +137,24 @@ class ChannelOptions(config_entries.OptionsFlow):
         return {**self.config_entry.data, **self.config_entry.options}
 
     async def async_step_init(self, user_input=None):
-        return self.async_show_menu(step_id="init", menu_options=["show_url", "edit", "rotate"])
+        menu = ["show_url", "edit", "rotate"]
+        if self.current()["kind"] != "script":
+            menu.append("convert")
+        return self.async_show_menu(step_id="init", menu_options=menu)
+
+    async def async_step_convert(self, user_input=None):
+        current = self.current()
+        errors = {}
+        if user_input is not None:
+            cfg, errors = validate(user_input, "script")
+            if not errors:
+                # Keep the original name and token, but always disarm conversion.
+                return self.async_create_entry(title="", data={
+                    **self.config_entry.options, **cfg, "kind": "script", "live_enabled": False,
+                })
+            current.update(user_input)
+        return self.async_show_form(step_id="convert", data_schema=schema(
+            "script", current, editing=True, converting=True), errors=errors)
 
     async def async_step_show_url(self, user_input=None):
         if user_input is not None:

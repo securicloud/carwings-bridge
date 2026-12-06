@@ -3,10 +3,11 @@
     "step": {
       "user": {
         "title": "Add CARWINGS channel",
-        "description": "Create one independent channel for each command or status report.",
+        "description": "Create one independent channel for each script, command or status report.",
         "menu_options": {
           "status": "Read entity status",
-          "command": "Trigger automation (test mode)"
+          "command": "Trigger automation (test mode)",
+          "script": "Execute script (test mode)"
         }
       },
       "status": {
@@ -50,14 +51,34 @@
       "url": {
         "title": "Channel URL",
         "description": "Copy this secret URL into OpenCARWINGS. It becomes active after you submit.\n\n`{url}`"
+      },
+      "script": {
+        "title": "Script channel",
+        "description": "Created in test mode: no script runs until explicitly enabled in Configure > Edit. This applies to read-only scripts too.",
+        "data": {
+          "name": "Channel name",
+          "base_url": "External HTTPS base URL",
+          "script_entity": "Script",
+          "cooldown_group": "Shared cooldown group (optional)",
+          "cooldown_seconds": "Cooldown (seconds)",
+          "icon": "Channel icon"
+        },
+        "data_description": {
+          "base_url": "Enter the public HTTPS origin of Home Assistant, with no API path.",
+          "script_entity": "Select a script that returns an OpenCARWINGS slide dictionary.",
+          "cooldown_group": "Use the same group for related command scripts. Blank means per script.",
+          "cooldown_seconds": "Minimum time after a previous invocation in the group; zero disables cooldown, not concurrency protection."
+        }
       }
     },
     "error": {
       "invalid_url": "Enter a valid public HTTPS origin, without a path, credentials or query.",
-      "invalid_name": "Enter 1\u201332 characters.",
+      "invalid_name": "Enter 1–32 characters.",
       "invalid_automation": "Select an automation.",
       "invalid_state": "Enter a valid known raw state.",
-      "confirm_required": "Confirm the risks before enabling live commands."
+      "confirm_required": "Confirm the risks before enabling live commands.",
+      "invalid_script": "Select an individual HA script.",
+      "invalid_cooldown": "Enter a whole number from 0 to 300."
     }
   },
   "options": {
@@ -67,7 +88,8 @@
         "menu_options": {
           "show_url": "Show channel URL",
           "edit": "Edit configuration / test mode",
-          "rotate": "Replace secret URL"
+          "rotate": "Replace secret URL",
+          "convert": "Convert to script (keep URL)"
         }
       },
       "show_url": {
@@ -76,7 +98,7 @@
       },
       "edit": {
         "title": "Edit channel",
-        "description": "Current mode: {mode}. Saving a command without both live switches enabled returns it to test mode.",
+        "description": "Current mode: {mode}. Saving an executable channel without both live switches enabled returns it to test mode.",
         "data": {
           "base_url": "External HTTPS base URL",
           "state_entity": "Status entity",
@@ -86,7 +108,10 @@
           "automation": "Automation to trigger",
           "required_state": "Required raw state",
           "live_enabled": "Enable live commands",
-          "confirm_live": "I accept the remote-control and automatic-retrieval risks"
+          "confirm_live": "I accept the remote-control and automatic-retrieval risks",
+          "script_entity": "Script",
+          "cooldown_group": "Shared cooldown group (optional)",
+          "cooldown_seconds": "Cooldown (seconds)"
         },
         "data_description": {
           "base_url": "Enter the public HTTPS origin of Home Assistant, with no API path.",
@@ -95,7 +120,10 @@
           "label_off": "Leave blank to show the raw off state.",
           "required_state": "Use the raw HA state, e.g. off or on, not its translated label.",
           "live_enabled": "Off means test only. Never enable until retrieval behaviour and safety have been verified.",
-          "confirm_live": "OpenCARWINGS does not authenticate manual selection; a scheduled fetch or retry can trigger the command."
+          "confirm_live": "OpenCARWINGS does not authenticate manual selection; a scheduled fetch or retry can trigger the command.",
+          "script_entity": "Select a script that returns an OpenCARWINGS slide dictionary.",
+          "cooldown_group": "Use the same group for related command scripts. Blank means per script.",
+          "cooldown_seconds": "Minimum time after a previous invocation in the group; zero disables cooldown, not concurrency protection."
         }
       },
       "rotate": {
@@ -105,14 +133,33 @@
       "rotated_url": {
         "title": "New channel URL",
         "description": "Copy this new secret URL and submit to activate it.\n\n`{url}`"
+      },
+      "convert": {
+        "title": "Convert to script",
+        "description": "Keep this channel name and URL, change the backend to a script, and return to test mode.",
+        "data": {
+          "base_url": "External HTTPS base URL",
+          "script_entity": "Script",
+          "cooldown_group": "Shared cooldown group (optional)",
+          "cooldown_seconds": "Cooldown (seconds)",
+          "icon": "Channel icon"
+        },
+        "data_description": {
+          "base_url": "Enter the public HTTPS origin of Home Assistant, with no API path.",
+          "script_entity": "Select a script that returns an OpenCARWINGS slide dictionary.",
+          "cooldown_group": "Use the same group for related command scripts. Blank means per script.",
+          "cooldown_seconds": "Minimum time after a previous invocation in the group; zero disables cooldown, not concurrency protection."
+        }
       }
     },
     "error": {
       "invalid_url": "Enter a valid public HTTPS origin, without a path, credentials or query.",
-      "invalid_name": "Enter 1\u201332 characters.",
+      "invalid_name": "Enter 1–32 characters.",
       "invalid_automation": "Select an automation.",
       "invalid_state": "Enter a valid known raw state.",
-      "confirm_required": "Confirm the risks before enabling live commands."
+      "confirm_required": "Confirm the risks before enabling live commands.",
+      "invalid_script": "Select an individual HA script.",
+      "invalid_cooldown": "Enter a whole number from 0 to 300."
     },
     "abort": {
       "url_shown": "URL displayed. No settings changed."

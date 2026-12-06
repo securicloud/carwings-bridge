@@ -8,14 +8,14 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 async def async_setup(hass, config):
-    hass.data.setdefault(DOMAIN, {"channels": {}, "last_commands": {}})
+    hass.data.setdefault(DOMAIN, {"channels": {}, "last_commands": {}, "in_flight": set()})
     return True
 
 
 async def async_setup_entry(hass, entry):
-    data = hass.data.setdefault(DOMAIN, {"channels": {}, "last_commands": {}})
+    data = hass.data.setdefault(DOMAIN, {"channels": {}, "last_commands": {}, "in_flight": set()})
     settings = {**entry.data, **entry.options}
-    channel = Channel(hass, settings, data["last_commands"])
+    channel = Channel(hass, settings, data["last_commands"], data.setdefault("in_flight", set()))
     token = settings["token"]
     webhook.async_register(hass, DOMAIN, settings["name"], token, channel.handle,
                            local_only=False, allowed_methods=("GET", "POST"))

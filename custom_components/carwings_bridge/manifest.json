@@ -1,15 +1,17 @@
 {
   "domain": "carwings_bridge",
   "name": "CARWINGS Bridge",
-  "codeowners": [],
+  "codeowners": [
+    "@securicloud"
+  ],
   "config_flow": true,
   "dependencies": [
     "webhook"
   ],
-  "documentation": "https://github.com/OWNER/carwings-bridge",
+  "documentation": "https://github.com/securicloud/carwings-bridge",
   "integration_type": "service",
   "iot_class": "local_push",
-  "issue_tracker": "https://github.com/OWNER/carwings-bridge/issues",
+  "issue_tracker": "https://github.com/securicloud/carwings-bridge/issues",
   "requirements": [],
-  "version": "0.2.0"
+  "version": "0.3.0"
 }
