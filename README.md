@@ -1,5 +1,7 @@
 # CARWINGS Bridge
 
+[![Open in Home Assistant](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=securicloud&repository=carwings-bridge&category=integration)
+
 A Home Assistant custom integration that exposes a configured HA script as an
 [OpenCARWINGS custom data channel](https://opencarwings.viaaq.eu/static/docs/datachannels/custom-channel/).
 No extra server, HA access token, YAML integration configuration or custom frontend
