@@ -60,9 +60,8 @@ script interface.
 In HACS, add `https://github.com/securicloud/carwings-bridge` as a custom repository
 of type Integration. Download the desired release and restart Home Assistant.
 For an upgrade from v0.3.0 or v0.4.0, update/redownload the integration; do not uninstall or
-remove your existing script entries. Refresh the browser after the restart if
-old translations or icons are displayed. OpenCARWINGS and the head unit may also
-cache favicons; refreshing the channel list or re-adding the favorite may be necessary.
+remove your existing script entries. Refresh the browser after the restart if old translations are displayed.
+Changes to the integration do not require recreating existing custom channels.
 
 Go to **Settings → Devices & services → Integrations → CARWINGS Bridge → Add service**
 (or use Add integration for the first channel).
@@ -78,9 +77,10 @@ The script channel form appears directly. Configure:
 | Cooldown seconds | 0–300; zero disables timed cooldown, not in-flight suppression |
 
 Copy the generated secret URL into an OpenCARWINGS **Custom** data channel.
-Submit the URL screen in HA to finish creating the channel. Add the channel to
-Favorites on the head unit for convenient access. All new channels start in test mode, including read-only
-scripts. In Configure → Edit script / execution / cooldown, select both execution and
+Submit the URL screen in HA to finish creating the channel. After adding or
+changing a custom channel in OpenCARWINGS, use the head unit’s menu option to
+refresh Custom channels. Add the channel to Favorites for convenient access.
+All new channels start in test mode, including read-only scripts. In Configure → Edit script / execution / cooldown, select both execution and
 risk-confirmation switches only after testing. Saving edit without enabling both execution switches
 disarms the channel. Configure → Location restriction selects the mode, then the
 point/radius if enabled. Configure → Manage channel icon displays the installed icon,
@@ -135,31 +135,10 @@ Set `bell: false` to suppress the announcement chime while retaining the spoken
 reasonable default. Whether saved graphical responses accumulate in the head
 unit's information history has not been tested.
 
-The following is a complete, read-only demo script. Its gate image and text are
-static demonstration data, not a measurement of an actual gate. The included
-Base64 value is a real optimized PNG, so the example can be tested as-is:
-
-```yaml
-alias: CARWINGS image demo
-mode: parallel
-sequence:
-  - variables:
-      result:
-        title1: Image demo
-        title2: Closed
-        tts: Image test. Closed.
-        save: true
-        bell: false
-        img_base64: "iVBORw0KGgoAAAANSUhEUgAAAeAAAAFAAQMAAABeBj04AAAABlBMVEURHCSi3LDbvZqKAAACG0lEQVR42u3bQY6bMBgF4GdAgUWlYTmLquEIc4NwlN6kHI0j9AhezpJUXTAjh9dFCJARyfxAVVXRe4s4C744dmziX0oARVEURVGUj9l7+7Wu659EW3oUFhYW/n8wjam29FxuwcUMTq04f6CP6uicSz5/yLS2hYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYX/Lk7Gp08EgM8fjo8zYcFKfs7gzorrGcxNH5WzGqeNIfxvsKIoiqIoyiMm7o/taQdgH5bhPZs0ADiwBsgmJkNMYyFAhjQAIBvEI24th7hLERADX6ZVxM6Co7H6iJDdLUGimyVLBrjJD72nJdFtnPV95MxQ4W3suzDg/NRf9v4OFK9vAF0CJlfv4hYuAl4BoGiJEv7S4akyHZnbvqxsUJ2bfsiZAZf91eWHYXpTz35or+a3SRaf9IvJaAy4mrQ5vi6sMeqh9UA8DDVES9+2xzfAMaysbly1ujRqgO+rcYuZVWnFAchW49OmcjDHeVetwkcki3ouh7bAZL6SbuHybGaXtH2RhPH2ZMHF0JbzL3MH1/m4P/zkbvBi6jnrJzhHhefJPLYG7JMz8ZlDnSIJlw3SGHATwyNmwG4HwD8Djt3478z7ScmQkuGJJA5kG5NdTNLyjRHGDcWre1dpwN34It30vk3LbHPcUL+nd+JfpkEf2KRkwIE1UhL9mKvlZ5IfrQ5piqIoiqI8cv4AV8zamb9OWTIAAAAASUVORK5CYII="
-  - stop: Return result
-    response_variable: result
-```
-
-Test the script itself in **Developer tools → Actions**, invoking its individual
-`script.<entity_name>` action. To see its actual response in the car, configure
-it as a read-only channel, use a cooldown of zero if desired, and enable execution
-after reviewing the script. Bridge test mode does not call the script and cannot
-show its returned image.
+A graphical response uses the same script response contract, with the additional
+`img_base64` field containing the encoded image. See the
+[worked example](#use-case-example-remote-gate-control) for a complete,
+read-only script with a real PNG that can be tested as-is.
 
 ### Keep images small on 2G
 
@@ -168,17 +147,8 @@ thirds of the screen on the tested ZE0). It does not change the head unit's
 navigation flow. For status displays, use a solid background, high-contrast
 symbols and large text. Avoid photographs, gradients and unnecessary colors.
 
-Four static gate images were successfully used in testing. They were prepared
-as 480 × 320 pixel indexed PNGs with two colors each:
-
-| Example image | PNG bytes | Base64 characters |
-|---|---:|---:|
-| Closed | 614 | 820 |
-| Opened | 1,102 | 1,472 |
-| Moving | 1,179 | 1,572 |
-| Unavailable | 916 | 1,224 |
-
-480 × 320 is a tested image size, not a mandatory protocol resolution.
+A resolution of 480 × 320 pixels with a two-color indexed PNG worked well in
+field testing. This is a tested image size, not a mandatory protocol resolution.
 The bridge limits the encoded `img_base64` field to 15,480 characters and
 accepts PNG/JPEG signatures. It does not resize or optimize slide images.
 Use raw Base64 without a `data:image/png;base64,` prefix, spaces or line breaks.
@@ -191,41 +161,21 @@ python -c "import base64; print('img_base64: ' + base64.b64encode(open('status.p
 Keep image selection in the HA script. No additional image lookup service,
 image key, or integration change is needed.
 
+## Channel icons
+
 Channel icons (favicons) are separate from slide images. In the initial ZE0
 field test a 64 × 64 channel icon was oversized and overlapped the neighboring
 Favorites row. The integration now fits channel icons into a 30 × 30 canvas and
 limits them to 1,800 bytes. Open the channel URL with `?favicon=1` appended to
 inspect the served icon; the GET request does not invoke the script.
 
-## Example application: impulse-operated gate
-
-A gate with a single closed-position reed switch illustrates why the bridge
-leaves the decision-making and response generation to scripts. In the tested
-installation, opening and closing use the same physical impulse command.
-A closed contact confirms the gate is fully closed; the opposite state does
-not distinguish fully open, partly open, moving or stopped.
-
-The application uses three scripts/channels: Open, Close and Status. Each can
-return its own spoken feedback and static image through the normal response
-contract. An illustrative image selection policy is:
-
-| Channel | Fully closed | Not fully closed (`Opened`) |
-|---|---|---|
-| Open | Send impulse; Moving | No impulse; Opened |
-| Close | No impulse; Closed | Send impulse; Moving |
-| Status | Closed | Opened |
-
-`Opened` here includes a partially opened gate. `Moving` is the intended
-command feedback, not proof of motion or direction. A repeated impulse may stop
-or reverse the gate. If the sensor is unknown or unavailable, reject movement
-and return Unavailable. A status response must not infer motion from the reed
-switch alone.
-
-Keep conditions in the scripts, return the result using `stop` / `response_variable`,
-and use the script's actual return value rather than guessing the outcome in the
-bridge. Related command channels can share a cooldown group, but independent
-interlocks and physical safety mechanisms remain essential. A read-only status
-script can use a separate group or no group and a zero timed cooldown.
+After replacing an icon in HA, make or refresh the corresponding custom-channel
+configuration in OpenCARWINGS as needed. Then use the head unit’s menu option
+to **refresh Custom channels** so it receives the updated channel information.
+This refresh step is required after changes in OpenCARWINGS on the tested ZE0;
+the head unit does not independently cache stale icons once the channel list
+has been refreshed. Recreating the favorite is not required for the normal
+refresh workflow.
 
 ## Field observations and troubleshooting
 
@@ -233,8 +183,8 @@ script can use a separate group or no group and a zero timed cooldown.
 
 Testing on a 2011 LEAF with a working 2G connection confirmed that a custom
 channel can retrieve live HA state and announce it by speech. Structured HA
-script responses were also tested with `curl`, and all four graphical status
-images were subsequently reported working in the car.
+script responses were also tested with `curl`, and graphical status
+images were subsequently confirmed working in the car.
 
 Selecting a favorite returns the head unit to the navigation map while it
 connects and retrieves information. Once the response arrives, the playback
@@ -273,8 +223,9 @@ is worth accounting for when assessing suitability for time-sensitive control.
   if necessary. This occurred during the v0.3.0 upgrade; cached translations
   were suspected, not independently confirmed.
 - If a replacement channel icon appears unchanged in the car, inspect the
-  current stored image through Manage channel icon or `?favicon=1`. The head
-  unit or OpenCARWINGS may cache old icons.
+  current stored image through Manage channel icon or `?favicon=1`. Check
+  the custom-channel configuration in OpenCARWINGS, then use the head unit’s
+  Refresh Custom channels menu option. See [Channel icons](#channel-icons).
 
 ## Location restriction and vehicle variables
 
@@ -348,17 +299,18 @@ request does not establish that the head unit renders the slide correctly.
 - Treat each webhook URL as a revocable bearer credential. OpenCARWINGS necessarily
   knows it; protect it from logs, screenshots and sharing.
 - The protocol does not distinguish manual selection from automatic retrieval or
-  replay. Do not enable scripts that operate gates, doors or other hazardous
-  equipment until you understand the retrieval behavior and have independent
-  safety and access controls. An impulse-operated gate can stop or reverse on
-  repeated commands; geofencing and cooldown alone cannot prevent that.
+  replay. Do not enable scripts that operate physical access systems or other
+  hazardous equipment until you understand the retrieval behavior and have
+  independent safety and access controls. Geofencing and cooldown alone are
+  not sufficient to prevent unintended operation.
 - Cooldown and in-flight protection are local to this running HA process. They
   are not durable replay protection. Cooldown should match across shared-group
   channels. Script errors and malformed responses are not retried by the bridge.
 - Only POST can invoke a script. The documented `?favicon=1` GET returns the icon.
   Malformed JSON and bodies larger than 16 KiB are rejected; empty body is treated
   as an empty object. Successful slide responses use no-store.
-- Keep the HA script's own interlocks and gate controller safety mechanisms.
+- Preserve application-specific interlocks in HA scripts and the controlled
+  equipment’s independent physical safety mechanisms.
 - Automated tests use HA doubles, plus actual PNG/JPEG decoding, encoding and
   numerical geofence checks. The field observations above are from one 2011
   European ZE0 installation, with HA Core 2026.5.4 reported earlier in testing.
@@ -366,6 +318,82 @@ request does not establish that the head unit renders the slide correctly.
   HA version or LEAF model. In particular, automatic retrieval/replay behaviour
   and actual vehicle GPS delivery/geofence operation have not been established
   by the reported in-car tests.
+
+## Use case example: Remote gate control
+
+This is an optional application of the generic script interface, not a feature
+that needs to be configured to use CARWINGS Bridge. The integration contains
+no gate-specific logic or assets.
+
+### Application logic
+
+A gate with a single closed-position reed switch illustrates why the bridge
+leaves the decision-making and response generation to scripts. In the tested
+installation, opening and closing use the same physical impulse command.
+A closed contact confirms the gate is fully closed; the opposite state does
+not distinguish fully open, partly open, moving or stopped.
+
+The application uses three scripts/channels: Open, Close and Status. Each can
+return its own spoken feedback and static image through the normal response
+contract. An illustrative image selection policy is:
+
+| Channel | Fully closed | Not fully closed (`Opened`) |
+|---|---|---|
+| Open | Send impulse; Moving | No impulse; Opened |
+| Close | No impulse; Closed | Send impulse; Moving |
+| Status | Closed | Opened |
+
+`Opened` here includes a partially opened gate. `Moving` is the intended
+command feedback, not proof of motion or direction. A repeated impulse may stop
+or reverse the gate. If the sensor is unknown or unavailable, reject movement
+and return Unavailable. A status response must not infer motion from the reed
+switch alone.
+
+Keep conditions in the scripts, return the result using `stop` / `response_variable`,
+and use the script's actual return value rather than guessing the outcome in the
+bridge. Related command channels can share a cooldown group, but independent
+interlocks and physical safety mechanisms remain essential. A read-only status
+script can use a separate group or no group and a zero timed cooldown.
+
+### Example status images
+
+Four static gate images were successfully used in testing. They were prepared
+as 480 × 320 pixel indexed PNGs with two colors each:
+
+| Example image | PNG bytes | Base64 characters |
+|---|---:|---:|
+| Closed | 614 | 820 |
+| Opened | 1,102 | 1,472 |
+| Moving | 1,179 | 1,572 |
+| Unavailable | 916 | 1,224 |
+
+### Read-only graphical demonstration
+
+The following is a complete, read-only demo script. Its gate image and text are
+static demonstration data, not a measurement of an actual gate. The included
+Base64 value is a real optimized PNG, so the example can be tested as-is:
+
+```yaml
+alias: CARWINGS image demo
+mode: parallel
+sequence:
+  - variables:
+      result:
+        title1: Image demo
+        title2: Closed
+        tts: Image test. Closed.
+        save: true
+        bell: false
+        img_base64: "iVBORw0KGgoAAAANSUhEUgAAAeAAAAFAAQMAAABeBj04AAAABlBMVEURHCSi3LDbvZqKAAACG0lEQVR42u3bQY6bMBgF4GdAgUWlYTmLquEIc4NwlN6kHI0j9AhezpJUXTAjh9dFCJARyfxAVVXRe4s4C744dmziX0oARVEURVGUj9l7+7Wu659EW3oUFhYW/n8wjam29FxuwcUMTq04f6CP6uicSz5/yLS2hYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYX/Lk7Gp08EgM8fjo8zYcFKfs7gzorrGcxNH5WzGqeNIfxvsKIoiqIoyiMm7o/taQdgH5bhPZs0ADiwBsgmJkNMYyFAhjQAIBvEI24th7hLERADX6ZVxM6Co7H6iJDdLUGimyVLBrjJD72nJdFtnPV95MxQ4W3suzDg/NRf9v4OFK9vAF0CJlfv4hYuAl4BoGiJEv7S4akyHZnbvqxsUJ2bfsiZAZf91eWHYXpTz35or+a3SRaf9IvJaAy4mrQ5vi6sMeqh9UA8DDVES9+2xzfAMaysbly1ujRqgO+rcYuZVWnFAchW49OmcjDHeVetwkcki3ouh7bAZL6SbuHybGaXtH2RhPH2ZMHF0JbzL3MH1/m4P/zkbvBi6jnrJzhHhefJPLYG7JMz8ZlDnSIJlw3SGHATwyNmwG4HwD8Djt3478z7ScmQkuGJJA5kG5NdTNLyjRHGDcWre1dpwN34It30vk3LbHPcUL+nd+JfpkEf2KRkwIE1UhL9mKvlZ5IfrQ5piqIoiqI8cv4AV8zamb9OWTIAAAAASUVORK5CYII="
+  - stop: Return result
+    response_variable: result
+```
+
+Test the script itself in **Developer tools → Actions**, invoking its individual
+`script.<entity_name>` action. To see its actual response in the car, configure
+it as a read-only channel, use a cooldown of zero if desired, and enable execution
+after reviewing the script. Bridge test mode does not call the script and cannot
+show its returned image.
 
 ## Development
 
